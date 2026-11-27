@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>OrderEvents.Consumer.Audit</RootNamespace>
+    <AssemblyName>OrderEvents.Consumer.Audit</AssemblyName>
+    <!-- Runs only as a Windows x64 service (or console for demos/support). -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Self-contained only when publishing: a self-contained exe cannot be referenced by the
+         (framework-dependent) test project (NETSDK1151). -->
+    <PublishSelfContained>true</PublishSelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- Native SQLite (e_sqlite3.dll) stays next to the exe instead of being extracted to the
+         service account's %TEMP% at every start: the installer ships it as a regular file. -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Developer-only overrides; the installed service always runs as Production. -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OrderEvents.Consumer.Audit.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OrderEvents.Contracts\OrderEvents.Contracts.csproj" />
+    <ProjectReference Include="..\OrderEvents.Messaging\OrderEvents.Messaging.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+</Project>
