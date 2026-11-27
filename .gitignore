@@ -1,0 +1,31 @@
+# Build output
+bin/
+obj/
+artifacts/
+out/
+*.user
+*.suo
+.vs/
+.vscode/
+TestResults/
+*.binlog
+
+# WiX outputs
+*.wixpdb
+*.msi
+*.cab
+Setup.exe
+
+# Third-party prerequisites downloaded by tools/Get-Prerequisites.ps1 (never committed)
+prerequisites/
+
+# Secrets and local-only config
+*.cred
+secrets/
+.env
+*.pfx
+appsettings.Local.json
+override.json
+
+# IDE state (JetBrains Rider)
+.idea/
