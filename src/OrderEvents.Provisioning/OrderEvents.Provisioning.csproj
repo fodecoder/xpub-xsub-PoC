@@ -1,0 +1,48 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>OrderEvents.Provisioning</RootNamespace>
+    <AssemblyName>OrderEvents.Provisioning</AssemblyName>
+    <!-- The tool runs on the target Windows x64 machine only (installer custom actions, support). -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Self-contained only when publishing: a self-contained exe cannot be referenced by the
+         (framework-dependent) unit test project (NETSDK1151). -->
+    <PublishSelfContained>true</PublishSelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- No culture-sensitive behaviour is needed; smaller single file and no ICU dependency. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- LibraryImport source generator (GetExtendedTcpTable). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Versions.props is the single source of truth; the tool reads these at run time
+         (broker-pre-upgrade compatibility window). -->
+    <AssemblyMetadata Include="RabbitMqVersion" Value="$(RabbitMqVersion)" />
+    <AssemblyMetadata Include="RabbitMqMinUpgradableFrom" Value="$(RabbitMqMinUpgradableFrom)" />
+    <AssemblyMetadata Include="ErlangVersion" Value="$(ErlangVersion)" />
+    <AssemblyMetadata Include="OrderEventsVersion" Value="$(OrderEventsVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OrderEvents.Provisioning.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OrderEvents.Contracts\OrderEvents.Contracts.csproj" />
+    <ProjectReference Include="..\OrderEvents.Messaging\OrderEvents.Messaging.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RabbitMQ.Client" />
+    <PackageReference Include="System.CommandLine" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+    <PackageReference Include="Serilog.Sinks.File" />
+    <PackageReference Include="Serilog.Formatting.Compact" />
+  </ItemGroup>
+
+</Project>
