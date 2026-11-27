@@ -1,0 +1,9 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove(Directory.Build.props, $(MSBuildThisFileDirectory)..))" />
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <!-- Test names use underscores; async test code does not need ConfigureAwait. -->
+    <NoWarn>$(NoWarn);CA1707;CA2007;CA1515;CA1861;CA1001</NoWarn>
+  </PropertyGroup>
+</Project>
