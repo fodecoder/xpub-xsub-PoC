@@ -1,0 +1,37 @@
+<Project>
+  <!--
+    Single source of truth for product and third-party prerequisite versions.
+    Consumed by: MSBuild (all projects via Directory.Build.props), the WiX bundle
+    (preprocessor variables) and tools/Get-Prerequisites.ps1 (parsed as XML).
+    How to update: see README "Aggiornare le versioni" and docs/adr/0007-*.md.
+
+    Verified on 2026-11-26 against:
+      - https://github.com/rabbitmq/rabbitmq-server/releases/tag/v4.4.1 (published 2026-11-16)
+      - https://github.com/erlang/otp/releases/tag/OTP-29.1.3 (published 2026-11-24)
+      - https://www.rabbitmq.com/docs/which-erlang (source: rabbitmq/rabbitmq-website docs/which-erlang.md):
+        RabbitMQ 4.4.1 requires Erlang/OTP >= 27.0, supports up to 29.x
+      - https://www.rabbitmq.com/docs/upgrade (docs/upgrade.md): 4.2.x and 4.3.x can upgrade to 4.4.x
+    SHA256 values are the "digest" field GitHub computes for each release asset (API v3).
+  -->
+  <PropertyGroup>
+    <OrderEventsVersion>0.1.0</OrderEventsVersion>
+
+    <ErlangVersion>29.1.3</ErlangVersion>
+    <ErlangInstallerFile>otp_win64_29.1.3.exe</ErlangInstallerFile>
+    <ErlangInstallerUrl>https://github.com/erlang/otp/releases/download/OTP-29.1.3/otp_win64_29.1.3.exe</ErlangInstallerUrl>
+    <ErlangInstallerSha256>d2107175ddf7bf410818c04db302ed63c413e77b5ee626ff27adb8eda16de248</ErlangInstallerSha256>
+    <ErlangInstallerSize>155802088</ErlangInstallerSize>
+
+    <RabbitMqVersion>4.4.1</RabbitMqVersion>
+    <RabbitMqInstallerFile>rabbitmq-server-4.4.1.exe</RabbitMqInstallerFile>
+    <RabbitMqInstallerUrl>https://github.com/rabbitmq/rabbitmq-server/releases/download/v4.4.1/rabbitmq-server-4.4.1.exe</RabbitMqInstallerUrl>
+    <RabbitMqInstallerSha256>ea01ad86e965ec070fdde6ffb61d429a7a6b4f9ed18b223fc10aa44e4f022e4c</RabbitMqInstallerSha256>
+    <RabbitMqInstallerSize>24590544</RabbitMqInstallerSize>
+
+    <!-- Compatibility window of the bundled RabbitMQ (which-erlang matrix). -->
+    <RabbitMqMinErlangVersion>27.0</RabbitMqMinErlangVersion>
+    <RabbitMqMaxErlangMajor>29</RabbitMqMaxErlangMajor>
+    <!-- Oldest installed RabbitMQ that can be upgraded in place to RabbitMqVersion (upgrade guide). -->
+    <RabbitMqMinUpgradableFrom>4.2.0</RabbitMqMinUpgradableFrom>
+  </PropertyGroup>
+</Project>

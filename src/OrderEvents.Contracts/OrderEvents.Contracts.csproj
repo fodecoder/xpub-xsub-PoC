@@ -1,0 +1,5 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>OrderEvents.Contracts</RootNamespace>
+  </PropertyGroup>
+</Project>
