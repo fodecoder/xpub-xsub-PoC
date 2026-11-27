@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>OrderEvents.PublisherApi</RootNamespace>
+    <AssemblyName>OrderEvents.PublisherApi</AssemblyName>
+    <!-- Runs only as a Windows x64 service (or console for the demo and support). -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Self-contained only when publishing: a self-contained exe cannot be referenced by the
+         (framework-dependent) test project (NETSDK1151). -->
+    <PublishSelfContained>true</PublishSelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- The publisher never loads native libraries (e_sqlite3 comes transitively from Messaging but is
+         only used by consumers): keeping natives next to the exe avoids extracting them to the
+         service account's %TEMP% at every start. -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Hosted as a Windows service, never behind IIS: no web.config in the publish output. -->
+    <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
+    <!-- CA1873 is the sibling of CA1848, disabled repo-wide: low log volume, cheap arguments. -->
+    <NoWarn>$(NoWarn);CA1873</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OrderEvents.PublisherApi.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OrderEvents.Contracts\OrderEvents.Contracts.csproj" />
+    <ProjectReference Include="..\OrderEvents.Messaging\OrderEvents.Messaging.csproj" />
+  </ItemGroup>
+
+</Project>
