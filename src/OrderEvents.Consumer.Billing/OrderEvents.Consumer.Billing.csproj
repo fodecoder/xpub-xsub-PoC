@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>OrderEvents.Consumer.Billing</RootNamespace>
+    <AssemblyName>OrderEvents.Consumer.Billing</AssemblyName>
+    <!-- Windows x64 service only. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Self-contained only when publishing: a self-contained exe cannot be referenced by the
+         (framework-dependent) test project (NETSDK1151). -->
+    <PublishSelfContained>true</PublishSelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- Services ship e_sqlite3.dll next to the exe: no extraction into the virtual account temp folder at startup. -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <!-- No culture-sensitive behaviour is needed (amounts are always formatted with the invariant
+         culture explicitly); smaller single file and no ICU dependency. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- CA1873 is the sibling of CA1848, which the repo disables: log volume is low and the
+         arguments are property reads. -->
+    <NoWarn>$(NoWarn);CA1873</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OrderEvents.Contracts\OrderEvents.Contracts.csproj" />
+    <ProjectReference Include="..\OrderEvents.Messaging\OrderEvents.Messaging.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OrderEvents.Consumer.Billing.Tests" />
+  </ItemGroup>
+
+</Project>
