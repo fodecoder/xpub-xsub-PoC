@@ -1,0 +1,24 @@
+<Project>
+  <!--
+    Replaces the repository Directory.Build.props for the WiX projects on purpose: the root file sets
+    .NET-only properties (TargetFramework, analyzers, code style) that mean nothing to WixToolset.Sdk.
+    Versions.props stays the single source of truth and is imported here as well.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)..\..\Versions.props" />
+
+  <PropertyGroup>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\'))</RepoRoot>
+    <!-- Filled by tools/Build-Installer.ps1: publish\<ProjectName>\ (self-contained) and installer\ (outputs). -->
+    <ArtifactsDir Condition="'$(ArtifactsDir)' == ''">$(RepoRoot)artifacts\</ArtifactsDir>
+    <ArtifactsDir Condition="!HasTrailingSlash('$(ArtifactsDir)')">$(ArtifactsDir)\</ArtifactsDir>
+    <PrerequisitesDir Condition="'$(PrerequisitesDir)' == ''">$(RepoRoot)prerequisites\</PrerequisitesDir>
+    <PrerequisitesDir Condition="!HasTrailingSlash('$(PrerequisitesDir)')">$(PrerequisitesDir)\</PrerequisitesDir>
+
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <OutputPath>$(ArtifactsDir)installer\</OutputPath>
+    <BaseIntermediateOutputPath>$(ArtifactsDir)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(Configuration)\</IntermediateOutputPath>
+  </PropertyGroup>
+</Project>

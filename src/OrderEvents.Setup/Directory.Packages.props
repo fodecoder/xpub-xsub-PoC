@@ -1,0 +1,18 @@
+<Project>
+  <!--
+    Nearest Directory.Packages.props wins, so the WiX projects get their own central package versions
+    independently of the root file. WiX is pinned to 5.0.2 (MS-RL, released 2024-10-05):
+    v6 and later add the Open Source Maintenance Fee EULA (see docs/adr/0001-*.md).
+    The SDK itself is pinned in each project's Sdk attribute (WixToolset.Sdk/5.0.2).
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <WixVersion>5.0.2</WixVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="WixToolset.Util.wixext" Version="$(WixVersion)" />
+    <PackageVersion Include="WixToolset.Bal.wixext" Version="$(WixVersion)" />
+    <PackageVersion Include="WixToolset.UI.wixext" Version="$(WixVersion)" />
+    <PackageVersion Include="WixToolset.Firewall.wixext" Version="$(WixVersion)" />
+  </ItemGroup>
+</Project>

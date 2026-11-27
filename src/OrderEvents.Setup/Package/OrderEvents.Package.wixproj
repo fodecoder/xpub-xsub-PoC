@@ -1,0 +1,24 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!--
+    Per-machine x64 MSI with the OrderEvents services. Not part of OrderEvents.sln: it needs the
+    self-contained publish output produced by tools/Build-Installer.ps1 (artifacts\publish\<project>\).
+  -->
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <OutputName>OrderEvents.Package</OutputName>
+    <PublishDir>$(ArtifactsDir)publish\</PublishDir>
+    <!-- MSI ProductVersion: major.minor.build only (fourth field is ignored by Windows Installer). -->
+    <DefineConstants>$(DefineConstants);ProductVersion=$(OrderEventsVersion);PublishDir=$(PublishDir)</DefineConstants>
+    <!-- Package is validated with ICE at build; see Build-Installer.ps1 for -SkipValidation. -->
+    <!-- ICE60: e_sqlite3.dll (SQLitePCLRaw native) carries a version resource without a language.
+         Setting DefaultLanguage triggers WIX1101 instead; Windows Installer still versions the file by
+         its file version, so the ICE is suppressed for this known third-party file only. -->
+    <SuppressIces>ICE60</SuppressIces>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" />
+    <PackageReference Include="WixToolset.UI.wixext" />
+    <PackageReference Include="WixToolset.Firewall.wixext" />
+  </ItemGroup>
+</Project>

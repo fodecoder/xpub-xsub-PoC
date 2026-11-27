@@ -1,0 +1,88 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- Derived from WiX v5.0.2 src/ext/Bal/stdbas/Resources/HyperlinkTheme.wxl (MS-RL) plus OrderEvents strings. -->
+<WixLocalization Culture="en-us" Language="1033" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <String Id="Caption" Value="[WixBundleName] Setup" />
+  <String Id="Title" Value="[WixBundleName]" />
+  <String Id="CheckingForUpdatesLabel" Value="Checking for updates" />
+  <String Id="UpdateButton" Value="&amp;Update to version [WixStdBAUpdateAvailable]" />
+  <String Id="InstallHeader" Value="Welcome" />
+  <String Id="InstallMessage" Value="Setup will install [WixBundleName] on your computer. Click Install to continue or Cancel to exit." />
+  <String Id="InstallMessageOptions" Value="Setup will install [WixBundleName] on your computer. Click Install to continue, Options to set installation options, or Cancel to exit." />
+  <String Id="InstallVersion" Value="Version [WixBundleVersion]" />
+  <String Id="ConfirmCancelMessage" Value="Are you sure you want to cancel?" />
+  <String Id="ExecuteUpgradeRelatedBundleMessage" Value="Previous version" />
+  <String Id="HelpHeader" Value="Setup Help" />
+  <String Id="HelpText" Value="/install | /repair | /uninstall | /layout [directory] - installs, repairs, uninstalls or&#xA;   creates a complete local copy of the bundle in directory. Install is the default.&#xA;&#xA;/passive | /quiet -  displays minimal UI with no prompts or displays no UI and&#xA;   no prompts. By default UI and all prompts are displayed.&#xA;&#xA;/norestart   - suppress any attempts to restart. By default UI will prompt before restart.&#xA;/log log.txt - logs to a specific file. By default a log file is created in %TEMP%." />
+  <String Id="HelpCloseButton" Value="&amp;Close" />
+  <String Id="InstallLicenseLinkText" Value="[WixBundleName] &lt;a href=&quot;#&quot;&gt;license terms&lt;/a&gt;." />
+  <String Id="InstallAcceptCheckbox" Value="I &amp;agree to the license terms and conditions" />
+  <String Id="InstallOptionsButton" Value="&amp;Options" />
+  <String Id="InstallInstallButton" Value="&amp;Install" />
+  <String Id="InstallCancelButton" Value="&amp;Cancel" />
+  <String Id="OptionsHeader" Value="Setup Options" />
+  <String Id="OptionsLocationLabel" Value="Install location:" />
+  <String Id="OptionsBrowseButton" Value="&amp;Browse" />
+  <String Id="OptionsOkButton" Value="&amp;OK" />
+  <String Id="OptionsCancelButton" Value="&amp;Cancel" />
+  <String Id="ProgressHeader" Value="Setup Progress" />
+  <String Id="ProgressLabel" Value="Processing:" />
+  <String Id="OverallProgressPackageText" Value="Initializing..." />
+  <String Id="ProgressCancelButton" Value="&amp;Cancel" />
+  <String Id="ModifyHeader" Value="Modify Setup" />
+  <String Id="ModifyRepairButton" Value="&amp;Repair" />
+  <String Id="ModifyUninstallButton" Value="&amp;Uninstall" />
+  <String Id="ModifyCancelButton" Value="&amp;Cancel" />
+  <String Id="SuccessHeader" Value="Setup Successful" />
+  <String Id="SuccessCacheHeader" Value="Cache Successfully Completed" />
+  <String Id="SuccessInstallHeader" Value="Installation Successfully Completed" />
+  <String Id="SuccessLayoutHeader" Value="Layout Successfully Completed" />
+  <String Id="SuccessModifyHeader" Value="Modify Successfully Completed" />
+  <String Id="SuccessRepairHeader" Value="Repair Successfully Completed" />
+  <String Id="SuccessUninstallHeader" Value="Uninstall Successfully Completed" />
+  <String Id="SuccessUnsafeUninstallHeader" Value="Uninstall Successfully Completed" />
+  <String Id="SuccessLaunchButton" Value="&amp;Launch" />
+  <String Id="SuccessRestartText" Value="You must restart your computer before you can use the software." />
+  <String Id="SuccessUninstallRestartText" Value="You must restart your computer to complete the removal of the software." />
+  <String Id="SuccessRestartButton" Value="&amp;Restart" />
+  <String Id="SuccessCloseButton" Value="&amp;Close" />
+  <String Id="FailureHeader" Value="Setup Failed" />
+  <String Id="FailureCacheHeader" Value="Cache Failed" />
+  <String Id="FailureInstallHeader" Value="Setup Failed" />
+  <String Id="FailureLayoutHeader" Value="Layout Failed" />
+  <String Id="FailureModifyHeader" Value="Modify Failed" />
+  <String Id="FailureRepairHeader" Value="Repair Failed" />
+  <String Id="FailureUninstallHeader" Value="Uninstall Failed" />
+  <String Id="FailureUnsafeUninstallHeader" Value="Uninstall Failed" />
+  <String Id="FailureHyperlinkLogText" Value="One or more issues caused the setup to fail. Please fix the issues and then retry setup. For more information see the &lt;a href=&quot;#&quot;&gt;log file&lt;/a&gt;." />
+  <String Id="FailureRestartText" Value="You must restart your computer to complete the rollback of the software." />
+  <String Id="FailureRestartButton" Value="&amp;Restart" />
+  <String Id="FailureCloseButton" Value="&amp;Close" />
+  <String Id="FilesInUseTitle" Value="Files In Use" />
+  <String Id="FilesInUseLabel" Value="The following applications are using files that need to be updated:" />
+  <String Id="FilesInUseNetfxCloseRadioButton" Value="Close the &amp;applications." />
+  <String Id="FilesInUseCloseRadioButton" Value="Close the &amp;applications and attempt to restart them." />
+  <String Id="FilesInUseDontCloseRadioButton" Value="&amp;Do not close applications. A reboot will be required." />
+  <String Id="FilesInUseRetryButton" Value="&amp;Retry" />
+  <String Id="FilesInUseIgnoreButton" Value="&amp;Ignore" />
+  <String Id="FilesInUseExitButton" Value="E&amp;xit" />
+  <!-- OrderEvents additions -->
+  <String Id="InstallSummary" Value="Setup installs, only when needed, Erlang/OTP [OeBundledErlangVersion] and RabbitMQ [OeBundledRabbitMqVersion], then the OrderEvents services. Detected now: Erlang [ErlangInstalledVersion], RabbitMQ [RabbitMqInstalledVersion]." />
+  <String Id="BrokerUpgradeWarning" Value="An upgrade of Erlang and/or RabbitMQ is required. Other software on this computer that uses the same Erlang or RabbitMQ may be affected, and RabbitMQ is stopped during the upgrade (a backup of its data is taken first). Erlang and RabbitMQ are never uninstalled by OrderEvents." />
+  <String Id="BrokerUpgradeCheckbox" Value="I &amp;confirm the RabbitMQ/Erlang upgrade" />
+  <String Id="OptionsAmqpPortLabel" Value="Broker port (AMQP):" />
+  <String Id="OptionsAmqpPortHelp" Value="RabbitMQ port used by ALL OrderEvents services. Default 5672." />
+  <String Id="OptionsManagementPortLabel" Value="Broker management port:" />
+  <String Id="OptionsManagementPortHelp" Value="RabbitMQ management HTTP API, bound to 127.0.0.1 only. Default 15672." />
+  <String Id="OptionsHttpPortLabel" Value="Publisher API port (HTTP):" />
+  <String Id="OptionsHttpPortHelp" Value="Port where the OrderEvents Publisher API receives orders. Default 5080." />
+  <String Id="OptionsConsumersLabel" Value="Consumers to install:" />
+  <String Id="OptionsBillingCheckbox" Value="&amp;Billing" />
+  <String Id="OptionsShippingCheckbox" Value="&amp;Shipping" />
+  <String Id="OptionsAuditCheckbox" Value="&amp;Audit" />
+  <String Id="OptionsFirewallCheckbox" Value="Expose the Publisher API to the local &amp;network (firewall rule for the local subnet)" />
+  <String Id="OptionsFirewallHelp" Value="Warning: the Publisher API has NO authentication. Ticking this makes it listen on all addresses and lets any computer in the local subnet send orders. Leave unticked if it is only called from this computer. Broker ports are never opened." />
+  <String Id="ModifyMessage" Value="To add or remove consumers later use 'Change' on the OrderEvents entry in Programs and Features, or see the support runbook. Repair reinstalls the OrderEvents files and services; Uninstall keeps Erlang, RabbitMQ and %ProgramData%\OrderEvents." />
+  <String Id="SuccessInstallText" Value="The OrderEvents services are installed and started. Logs: %ProgramData%\OrderEvents\logs." />
+  <String Id="FailureExitCodesText" Value="If the failing step is 'Pre-installation checks' (OrderEvents.Provisioning preflight), the error number shown by Windows is the tool's exit code: 3 = a port is not valid or is already in use; 6 = the installed RabbitMQ cannot be upgraded; 4 = broker not reachable; 8 = run Setup as administrator. Ignore the Windows text that follows the number. See the log for details." />
+</WixLocalization>
+

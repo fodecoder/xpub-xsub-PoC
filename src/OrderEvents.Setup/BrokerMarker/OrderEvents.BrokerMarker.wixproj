@@ -1,0 +1,12 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!--
+    Tiny permanent MSI chained by Setup.exe right after RabbitMQ, only when the bundle installs RabbitMQ
+    on a machine that had none. It records that fact in the registry so that a later run of Setup.exe
+    (for example after a failed first attempt) still knows the broker is "ours" (ADR 0005, 0007).
+  -->
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <OutputName>OrderEvents.BrokerMarker</OutputName>
+    <DefineConstants>$(DefineConstants);ProductVersion=$(OrderEventsVersion)</DefineConstants>
+  </PropertyGroup>
+</Project>

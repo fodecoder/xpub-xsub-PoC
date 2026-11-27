@@ -1,0 +1,265 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  OrderEvents Setup.exe (Burn). Decisions: docs/adr/0001 (bundle + MSI), 0005 (chain, rollback),
+  0006 (UI), 0007 (version detection and upgrade policy).
+
+  Upstream facts used here (verified 2026-11-26 on the upstream sources, see ADR 0007):
+    - Both installers are 32-bit NSIS executables (PE machine 0x14C) without SetRegView 64, so their
+      HKLM\SOFTWARE keys live in the 32-bit registry view (WOW6432Node): Bitness="always32".
+    - Erlang (erts/etc/win32/nsis/erlang20.nsi @ OTP-29.1.3):
+        HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Erlang OTP  DisplayVersion = OTP version
+        HKLM\SOFTWARE\Ericsson\Erlang\<erts-version>  (default) = install dir
+    - RabbitMQ (rabbitmq/rabbitmq-packaging windows-exe/rabbitmq_nsi.in):
+        HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\RabbitMQ  DisplayVersion = RabbitMQ version
+        service name "RabbitMQ" (rabbitmq-env.bat default of RABBITMQ_SERVICENAME), aborts with exit
+        code 21 when Erlang is missing, 23/24 when Erlang is too old/new, 11/12 on service install/start.
+    - NSIS: /S = silent; exit code 0 success, 1 cancelled, 2 aborted by script (NSIS Appendix D.1).
+  Command-line variables (all bal:Overridable, case-insensitive):
+    Setup.exe /quiet AMQPPORT=5673 HTTPPORT=8080 MANAGEMENTPORT=15672 INSTALLBILLING=1 INSTALLSHIPPING=0
+              INSTALLAUDIT=1 OPENFIREWALL=0 BROKERUPGRADE_CONFIRMED=1 InstallFolder="D:\OrderEvents"
+    Setup.exe /uninstall /quiet REMOVEDATA=1 [REMOVESECRETS=1]
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <!-- Install conditions of every package that touches the broker: nothing is changed when an upgrade
+       is required but not confirmed (the MSI then fails with an explicit launch condition). -->
+  <?define GateOpen = "(OeBrokerUpgradeRequired <> 1 OR BROKERUPGRADE_CONFIRMED = 1)" ?>
+  <?define InstallOrModify = "(WixBundleAction = 6 OR WixBundleAction = 7)" ?>
+  <?define ProvisioningExe = "$(var.PublishDir)OrderEvents.Provisioning\OrderEvents.Provisioning.exe" ?>
+
+  <Bundle Name="OrderEvents"
+          Manufacturer="OrderEvents PoC"
+          Version="$(var.ProductVersion)"
+          UpgradeCode="{2BA3CD5E-FF70-4CB8-BC08-7BDD3DF01C2B}"
+          Compressed="yes"
+          bal:CommandLineVariables="caseInsensitive">
+
+    <!-- Default log: %TEMP%\OrderEvents.Setup_<yyyyMMddHHmmss>.log (plus one log per package next to it);
+         Setup.exe /log <file> writes the bundle log there instead. -->
+    <Log Prefix="OrderEvents.Setup" Extension="log" />
+
+    <BootstrapperApplication>
+      <bal:WixStandardBootstrapperApplication Theme="hyperlinkLicense" LicenseUrl=""
+                                              ThemeFile="Theme\OrderEventsTheme.xml"
+                                              LocalizationFile="Theme\OrderEventsTheme.wxl"
+                                              ShowVersion="yes" />
+    </BootstrapperApplication>
+
+    <!-- ===================== Variables =====================
+         No Value on the user-facing variables: an empty variable means "not given on the command line",
+         and the SetVariable searches below fill it from the previous installation or the default.
+         (Searches run after command-line parsing, so a default Value would hide the command line.) -->
+    <Variable Name="InstallFolder" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="AMQPPORT" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="MANAGEMENTPORT" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="HTTPPORT" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="INSTALLBILLING" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="INSTALLSHIPPING" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="INSTALLAUDIT" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="OPENFIREWALL" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="BROKERUPGRADE_CONFIRMED" Type="numeric" Value="0" bal:Overridable="yes" />
+    <Variable Name="REMOVEDATA" Type="numeric" Value="0" bal:Overridable="yes" />
+    <Variable Name="REMOVESECRETS" Type="numeric" Value="0" bal:Overridable="yes" />
+
+    <Variable Name="OeBundledErlangVersion" Type="version" Value="$(var.ErlangVersion)" />
+    <Variable Name="OeBundledRabbitMqVersion" Type="version" Value="$(var.RabbitMqVersion)" />
+
+    <!-- ===================== Detection: Erlang and RabbitMQ =====================
+         Burn orders searches by Id unless After is given (observed in the built manifest), so every
+         search below is chained to the previous one with After to keep the authored order. -->
+    <util:RegistrySearch Id="ErlangVersionSearch" Variable="ErlangInstalledVersion" Result="value" Bitness="always32"
+                         Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Erlang OTP" Value="DisplayVersion" />
+    <util:RegistrySearch Id="ErlangRegistrySearch" After="ErlangVersionSearch" Variable="ErlangRegistryPresent" Result="exists" Bitness="always32"
+                         Root="HKLM" Key="SOFTWARE\Ericsson\Erlang" />
+    <util:RegistrySearch Id="RabbitMqVersionSearch" After="ErlangRegistrySearch" Variable="RabbitMqInstalledVersion" Result="value" Bitness="always32"
+                         Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\RabbitMQ" Value="DisplayVersion" />
+    <util:RegistrySearch Id="RabbitMqServiceSearch" After="RabbitMqVersionSearch" Variable="RabbitMqServicePresent" Result="exists" Bitness="always64"
+                         Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\RabbitMQ" />
+
+    <!-- Registry strings are compared as versions against v-literals (Burn converts the string operand). -->
+    <SetVariable Id="SetRabbitCurrent" After="RabbitMqServiceSearch" Variable="OeRabbitCurrent" Type="numeric" Value="1"
+                 Condition="RabbitMqInstalledVersion &gt;= v$(var.RabbitMqVersion)" />
+    <SetVariable Id="SetRabbitUpgradable" After="SetRabbitCurrent" Variable="OeRabbitUpgradable" Type="numeric" Value="1"
+                 Condition="RabbitMqInstalledVersion &gt;= v$(var.RabbitMqMinUpgradableFrom) AND RabbitMqInstalledVersion &lt; v$(var.RabbitMqVersion)" />
+    <SetVariable Id="SetRabbitTooOld" After="SetRabbitUpgradable" Variable="OeRabbitTooOld" Type="numeric" Value="1"
+                 Condition="RabbitMqInstalledVersion AND RabbitMqInstalledVersion &lt; v$(var.RabbitMqMinUpgradableFrom)" />
+    <SetVariable Id="SetErlangCompatible" After="SetRabbitTooOld" Variable="OeErlangCompatible" Type="numeric" Value="1"
+                 Condition="ErlangInstalledVersion &gt;= v$(var.RabbitMqMinErlangVersion) AND ErlangInstalledVersion &lt; v$(var.ErlangMaxExclusive)" />
+    <SetVariable Id="SetErlangTooOld" After="SetErlangCompatible" Variable="OeErlangTooOld" Type="numeric" Value="1"
+                 Condition="ErlangInstalledVersion AND ErlangInstalledVersion &lt; v$(var.RabbitMqMinErlangVersion)" />
+    <SetVariable Id="SetErlangTooNew" After="SetErlangTooOld" Variable="OeErlangTooNew" Type="numeric" Value="1"
+                 Condition="ErlangInstalledVersion &gt;= v$(var.ErlangMaxExclusive)" />
+    <!-- A RabbitMQ at or above the bundled version is left alone, together with its Erlang (brownfield). -->
+    <!-- preflight option broker-expected: lets the tool accept ports already held by the existing broker. -->
+    <SetVariable Id="SetBrokerExpectedInstalled" After="SetErlangTooNew" Variable="OeBrokerExpected" Value="installed" Condition="RabbitMqServicePresent" />
+    <SetVariable Id="SetBrokerExpectedAbsent" After="SetBrokerExpectedInstalled" Variable="OeBrokerExpected" Value="absent" Condition="NOT RabbitMqServicePresent" />
+    <!-- The bundle installs the broker itself only on a machine without RabbitMQ: only then the default
+         guest user is deleted by provisioning (disable-guest option, provisioning contract). -->
+    <SetVariable Id="SetBundleInstallsBroker" After="SetBrokerExpectedAbsent" Variable="OeBundleInstallsBroker" Type="numeric" Value="1"
+                 Condition="NOT RabbitMqInstalledVersion AND NOT RabbitMqServicePresent" />
+    <SetVariable Id="SetBrokerUpgradeRequired" After="SetBundleInstallsBroker" Variable="OeBrokerUpgradeRequired" Type="numeric" Value="1"
+                 Condition="OeRabbitUpgradable = 1 OR (OeRabbitCurrent &lt;&gt; 1 AND OeErlangTooOld = 1)" />
+
+    <!-- ===================== Detection: previous OrderEvents installation ===================== -->
+    <util:ProductSearch Id="OwnMsiSearch" After="SetBrokerUpgradeRequired" Variable="OeInstalledMsiVersion" Result="version"
+                        UpgradeCode="{AB2FE03A-836C-4B34-989E-E3C8ADDE93C9}" />
+    <!-- Component GUIDs of the service executables in Package\Services.wxs (INSTALLSTATE_LOCAL = 3). -->
+    <util:ComponentSearch Id="BillingStateSearch" After="OwnMsiSearch" Variable="OeBillingState" Result="state" Guid="{A31A0CBB-922C-42F8-811A-6B20A50B4D1A}" />
+    <util:ComponentSearch Id="ShippingStateSearch" After="BillingStateSearch" Variable="OeShippingState" Result="state" Guid="{B82A84F2-7A49-44CF-BC4E-F5371D6382AF}" />
+    <util:ComponentSearch Id="AuditStateSearch" After="ShippingStateSearch" Variable="OeAuditState" Result="state" Guid="{3B8AC6B2-6343-4874-AE10-65F42C83D320}" />
+    <util:RegistrySearch Id="RegInstallFolder" After="AuditStateSearch" Variable="OeRegInstallFolder" Result="value" Bitness="always64"
+                         Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Value="InstallFolder" />
+    <util:RegistrySearch Id="RegAmqpPort" After="RegInstallFolder" Variable="OeRegAmqpPort" Result="value" Bitness="always64"
+                         Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Value="AmqpPort" />
+    <util:RegistrySearch Id="RegManagementPort" After="RegAmqpPort" Variable="OeRegManagementPort" Result="value" Bitness="always64"
+                         Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Value="ManagementPort" />
+    <util:RegistrySearch Id="RegHttpPort" After="RegManagementPort" Variable="OeRegHttpPort" Result="value" Bitness="always64"
+                         Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Value="HttpPort" />
+    <util:RegistrySearch Id="RegOpenFirewall" After="RegHttpPort" Variable="OeRegOpenFirewall" Result="value" Bitness="always64"
+                         Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Value="OpenFirewall" />
+    <!-- Written by OrderEvents.BrokerMarker.msi when this bundle installed RabbitMQ on a machine without it
+         (possibly in an earlier, failed run). Drives the disable-guest option and broker-configure. -->
+    <util:RegistrySearch Id="RegBrokerMarker" After="RegOpenFirewall" Variable="OeRegBrokerInstalledByBundle" Result="value" Bitness="always64"
+                         Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Value="BrokerInstalledByBundle" />
+    <SetVariable Id="SetBrokerOurs" After="RegBrokerMarker" Variable="OeBrokerOurs" Type="numeric" Value="1"
+                 Condition="OeBundleInstallsBroker = 1 OR OeRegBrokerInstalledByBundle = 1" />
+
+    <!-- Fill what the command line did not give: previous installation first, then defaults. -->
+    <SetVariable Id="PrevInstallFolder" After="SetBrokerOurs" Variable="InstallFolder" Value="[OeRegInstallFolder]" Condition="NOT InstallFolder AND OeRegInstallFolder" />
+    <SetVariable Id="DefInstallFolder" After="PrevInstallFolder" Variable="InstallFolder" Type="formatted" Value="[ProgramFiles64Folder]OrderEvents" Condition="NOT InstallFolder" />
+    <SetVariable Id="PrevAmqpPort" After="DefInstallFolder" Variable="AMQPPORT" Value="[OeRegAmqpPort]" Condition="NOT AMQPPORT AND OeRegAmqpPort" />
+    <SetVariable Id="DefAmqpPort" After="PrevAmqpPort" Variable="AMQPPORT" Value="5672" Condition="NOT AMQPPORT" />
+    <SetVariable Id="PrevManagementPort" After="DefAmqpPort" Variable="MANAGEMENTPORT" Value="[OeRegManagementPort]" Condition="NOT MANAGEMENTPORT AND OeRegManagementPort" />
+    <SetVariable Id="DefManagementPort" After="PrevManagementPort" Variable="MANAGEMENTPORT" Value="15672" Condition="NOT MANAGEMENTPORT" />
+    <SetVariable Id="PrevHttpPort" After="DefManagementPort" Variable="HTTPPORT" Value="[OeRegHttpPort]" Condition="NOT HTTPPORT AND OeRegHttpPort" />
+    <SetVariable Id="DefHttpPort" After="PrevHttpPort" Variable="HTTPPORT" Value="5080" Condition="NOT HTTPPORT" />
+    <SetVariable Id="PrevOpenFirewall" After="DefHttpPort" Variable="OPENFIREWALL" Type="numeric" Value="[OeRegOpenFirewall]" Condition="NOT OPENFIREWALL AND OeRegOpenFirewall" />
+    <SetVariable Id="DefOpenFirewall" After="PrevOpenFirewall" Variable="OPENFIREWALL" Type="numeric" Value="0" Condition="NOT OPENFIREWALL" />
+    <!-- Consumers: on an upgrade keep what is installed; on a first install select all. util:ProductSearch
+         sets 0.0.0.0 (not empty) when the product is absent (observed in a /layout log), hence the v0.0.0.0 test. -->
+    <SetVariable Id="DefBilling" After="DefOpenFirewall" Variable="INSTALLBILLING" Type="numeric" Value="1" Condition="NOT INSTALLBILLING AND (NOT (OeInstalledMsiVersion &gt; v0.0.0.0) OR OeBillingState = 3)" />
+    <SetVariable Id="OffBilling" After="DefBilling" Variable="INSTALLBILLING" Type="numeric" Value="0" Condition="NOT INSTALLBILLING" />
+    <SetVariable Id="DefShipping" After="OffBilling" Variable="INSTALLSHIPPING" Type="numeric" Value="1" Condition="NOT INSTALLSHIPPING AND (NOT (OeInstalledMsiVersion &gt; v0.0.0.0) OR OeShippingState = 3)" />
+    <SetVariable Id="OffShipping" After="DefShipping" Variable="INSTALLSHIPPING" Type="numeric" Value="0" Condition="NOT INSTALLSHIPPING" />
+    <SetVariable Id="DefAudit" After="OffShipping" Variable="INSTALLAUDIT" Type="numeric" Value="1" Condition="NOT INSTALLAUDIT AND (NOT (OeInstalledMsiVersion &gt; v0.0.0.0) OR OeAuditState = 3)" />
+    <SetVariable Id="OffAudit" After="DefAudit" Variable="INSTALLAUDIT" Type="numeric" Value="0" Condition="NOT INSTALLAUDIT" />
+
+    <!-- ===================== Blocking conditions =====================
+         wixstdba evaluates bal:Condition once, after detection and before the UI (verified in
+         WixStandardBootstrapperApplication.cpp at v5.0.2), so values typed in the UI are re-checked
+         by the preflight package and by the MSI launch conditions. Never blocks uninstall (action 4)
+         or layout; WixBundleCommandLineAction: 6 install, 7 modify, 8 repair. -->
+    <bal:Condition Message="RabbitMQ [RabbitMqInstalledVersion] is installed. It is older than $(var.RabbitMqMinUpgradableFrom), the oldest version that can be upgraded directly to RabbitMQ $(var.RabbitMqVersion). Nothing was changed. Upgrade RabbitMQ step by step to at least $(var.RabbitMqMinUpgradableFrom) following https://www.rabbitmq.com/docs/upgrade, or ask the RabbitMQ owner on this computer, then run Setup.exe again."
+                   Condition="WixBundleCommandLineAction &lt; 6 OR OeRabbitTooOld &lt;&gt; 1" />
+    <bal:Condition Message="A Windows service named 'RabbitMQ' exists but RabbitMQ is not registered in Programs and Features (it was not installed with the official installer). Setup cannot manage it safely. Nothing was changed. Ask the owner of that RabbitMQ installation, or remove it, then run Setup.exe again."
+                   Condition="WixBundleCommandLineAction &lt; 6 OR NOT RabbitMqServicePresent OR RabbitMqInstalledVersion" />
+    <bal:Condition Message="Erlang [ErlangInstalledVersion] is installed. It is newer than the versions supported by RabbitMQ $(var.RabbitMqVersion) (up to $(var.RabbitMqMaxErlangMajor).x). Setup never downgrades Erlang and only one Erlang must be installed at a time. Nothing was changed. Ask the owner of that Erlang installation."
+                   Condition="WixBundleCommandLineAction &lt; 6 OR OeRabbitCurrent = 1 OR OeErlangTooNew &lt;&gt; 1" />
+    <bal:Condition Message="Erlang is registered on this computer (HKLM\SOFTWARE\Ericsson\Erlang) but its version could not be read from Programs and Features. Nothing was changed. Check the Erlang installation, then run Setup.exe again."
+                   Condition="WixBundleCommandLineAction &lt; 6 OR OeRabbitCurrent = 1 OR NOT ErlangRegistryPresent OR ErlangInstalledVersion" />
+    <!-- Silent/passive installs (WixBundleUILevel: 2 none, 3 passive, 4 full) cannot tick the checkbox. -->
+    <bal:Condition Message="Erlang and/or RabbitMQ must be upgraded (installed: Erlang [ErlangInstalledVersion], RabbitMQ [RabbitMqInstalledVersion]; bundled: Erlang $(var.ErlangVersion), RabbitMQ $(var.RabbitMqVersion)). This may affect other software that uses them. Nothing was changed. To accept, run Setup.exe again with BROKERUPGRADE_CONFIRMED=1."
+                   Condition="WixBundleCommandLineAction &lt; 6 OR WixBundleUILevel = 4 OR OeBrokerUpgradeRequired &lt;&gt; 1 OR BROKERUPGRADE_CONFIRMED = 1" />
+    <bal:Condition Message="AMQPPORT, MANAGEMENTPORT and HTTPPORT must be numbers between 1 and 65535 (given: [AMQPPORT], [MANAGEMENTPORT], [HTTPPORT]). AMQPPORT is the RabbitMQ broker port used by all services; HTTPPORT is the Publisher API port."
+                   Condition="WixBundleCommandLineAction &lt; 6 OR (AMQPPORT &gt;= 1 AND AMQPPORT &lt;= 65535 AND MANAGEMENTPORT &gt;= 1 AND MANAGEMENTPORT &lt;= 65535 AND HTTPPORT &gt;= 1 AND HTTPPORT &lt;= 65535)" />
+    <bal:Condition Message="AMQPPORT, MANAGEMENTPORT and HTTPPORT must be three different ports (given: [AMQPPORT], [MANAGEMENTPORT], [HTTPPORT])."
+                   Condition="WixBundleCommandLineAction &lt; 6 OR (AMQPPORT &lt;&gt; MANAGEMENTPORT AND AMQPPORT &lt;&gt; HTTPPORT AND MANAGEMENTPORT &lt;&gt; HTTPPORT)" />
+
+    <Chain>
+      <!-- 1. Read-only checks (ports in range and free, prerequisites). Runs on install and modify;
+              permanent and never detected so it always runs. Exit codes: docs/PLAN.md 3.4. -->
+      <ExePackage Id="Preflight" DisplayName="Pre-installation checks"
+                  SourceFile="$(var.ProvisioningExe)" Name="preflight\OrderEvents.Provisioning.exe" CacheId="OrderEvents.Provisioning.preflight.$(var.ProductVersion)"
+                  PerMachine="yes" Permanent="yes" Vital="yes" Cache="remove"
+                  DetectCondition="OeNeverDetected = 1"
+                  InstallCondition="$(var.InstallOrModify)"
+                  InstallArguments="preflight --amqp-port &quot;[AMQPPORT]&quot; --management-port &quot;[MANAGEMENTPORT]&quot; --http-port &quot;[HTTPPORT]&quot; --broker-expected [OeBrokerExpected]">
+        <ExitCode Value="0" Behavior="success" />
+        <ExitCode Behavior="error" />
+      </ExePackage>
+
+      <!-- 2. Before replacing Erlang or RabbitMQ binaries: back up the RabbitMQ data directory and stop
+              the service. Only when an upgrade is required and confirmed. Placed before Erlang (not
+              after, as first sketched) because an upgraded Erlang must not be swapped under a running node. -->
+      <ExePackage Id="BrokerPreUpgrade" DisplayName="RabbitMQ backup and stop before upgrade"
+                  SourceFile="$(var.ProvisioningExe)" Name="preupgrade\OrderEvents.Provisioning.exe" CacheId="OrderEvents.Provisioning.preupgrade.$(var.ProductVersion)"
+                  PerMachine="yes" Permanent="yes" Vital="yes" Cache="remove"
+                  DetectCondition="OeNeverDetected = 1"
+                  InstallCondition="$(var.InstallOrModify) AND OeBrokerUpgradeRequired = 1 AND BROKERUPGRADE_CONFIRMED = 1 AND RabbitMqServicePresent"
+                  InstallArguments="broker-pre-upgrade">
+        <ExitCode Value="0" Behavior="success" />
+        <ExitCode Behavior="error" />
+      </ExePackage>
+
+      <!-- 3. Erlang/OTP. Permanent: OrderEvents never uninstalls Erlang (other software may use it). -->
+      <ExePackage Id="Erlang" DisplayName="Erlang/OTP $(var.ErlangVersion)"
+                  SourceFile="$(var.PrerequisitesDir)$(var.ErlangInstallerFile)"
+                  PerMachine="yes" Permanent="yes" Vital="yes" Cache="remove"
+                  DetectCondition="OeErlangCompatible = 1 OR OeRabbitCurrent = 1"
+                  InstallCondition="$(var.GateOpen) AND OeErlangTooNew &lt;&gt; 1 AND OeRabbitTooOld &lt;&gt; 1"
+                  InstallArguments="/S">
+        <ExitCode Value="0" Behavior="success" />
+        <ExitCode Behavior="error" />
+      </ExePackage>
+
+      <!-- 4. RabbitMQ. Never downgraded (detected when installed >= bundled). /NOSERVICERUN: the service is
+              (re)started by broker-configure after the listeners are configured, so a busy default
+              port 5672 cannot fail this step (exit code 12). The NSIS installer silently runs the old
+              uninstaller first when RabbitMQ is already installed (data in RABBITMQ_BASE is kept). -->
+      <ExePackage Id="RabbitMq" DisplayName="RabbitMQ $(var.RabbitMqVersion)"
+                  SourceFile="$(var.PrerequisitesDir)$(var.RabbitMqInstallerFile)"
+                  PerMachine="yes" Permanent="yes" Vital="yes" Cache="remove"
+                  DetectCondition="OeRabbitCurrent = 1"
+                  InstallCondition="$(var.GateOpen) AND OeRabbitTooOld &lt;&gt; 1"
+                  InstallArguments="/S /NOSERVICERUN">
+        <ExitCode Value="0" Behavior="success" />
+        <ExitCode Behavior="error" />
+      </ExePackage>
+
+      <!-- 4b. Marker: this bundle installed RabbitMQ on a machine that had none. Permanent, before the
+               rollback boundary, so it survives a failed MSI and a later Setup.exe run still knows. -->
+      <MsiPackage Id="BrokerMarker" SourceFile="$(var.OrderEvents.BrokerMarker.TargetPath)"
+                  Permanent="yes" Visible="no" Vital="yes" Cache="remove"
+                  InstallCondition="OeBundleInstallsBroker = 1 AND $(var.GateOpen)" />
+
+      <!-- 5. rabbitmq.conf (listeners, management on 127.0.0.1), management plugin, feature flags, start.
+              Only for a broker that this bundle installs or upgrades in this run, or installed earlier
+              (marker). A pre-existing broker that is left alone (brownfield, RabbitMQ >= bundled) is
+              never reconfigured or restarted: preflight only checks that its ports match. -->
+      <ExePackage Id="BrokerConfigure" DisplayName="RabbitMQ configuration"
+                  SourceFile="$(var.ProvisioningExe)" Name="configure\OrderEvents.Provisioning.exe" CacheId="OrderEvents.Provisioning.configure.$(var.ProductVersion)"
+                  PerMachine="yes" Permanent="yes" Vital="yes" Cache="remove"
+                  DetectCondition="OeNeverDetected = 1"
+                  InstallCondition="$(var.InstallOrModify) AND $(var.GateOpen) AND OeRabbitTooOld &lt;&gt; 1 AND (OeRabbitCurrent &lt;&gt; 1 OR OeRegBrokerInstalledByBundle = 1)"
+                  InstallArguments="broker-configure --amqp-port &quot;[AMQPPORT]&quot; --management-port &quot;[MANAGEMENTPORT]&quot; --management-ip 127.0.0.1 --service-name RabbitMQ">
+        <ExitCode Value="0" Behavior="success" />
+        <ExitCode Behavior="error" />
+      </ExePackage>
+
+      <!-- Everything above is permanent (no rollback possible). A failure of the MSI rolls back the
+           MSI only; the broker stays installed and configured (ADR 0005). -->
+      <RollbackBoundary Id="BrokerReady" Vital="yes" />
+
+      <!-- 6. OrderEvents services. Visible in Programs and Features so consumers can be changed later
+              with "Change" (FeatureTree UI); the MSI sets ARPNOREMOVE itself: removal goes through Setup.exe. -->
+      <MsiPackage Id="OrderEventsPackage" SourceFile="$(var.OrderEvents.Package.TargetPath)"
+                  Vital="yes" Visible="yes">
+        <MsiProperty Name="INSTALLFOLDER" Value="[InstallFolder]" />
+        <MsiProperty Name="AMQPPORT" Value="[AMQPPORT]" />
+        <MsiProperty Name="MANAGEMENTPORT" Value="[MANAGEMENTPORT]" />
+        <MsiProperty Name="HTTPPORT" Value="[HTTPPORT]" />
+        <MsiProperty Name="OPENFIREWALL" Value="[OPENFIREWALL]" />
+        <MsiProperty Name="INSTALLBILLING" Value="[INSTALLBILLING]" />
+        <MsiProperty Name="INSTALLSHIPPING" Value="[INSTALLSHIPPING]" />
+        <MsiProperty Name="INSTALLAUDIT" Value="[INSTALLAUDIT]" />
+        <MsiProperty Name="REMOVEDATA" Value="[REMOVEDATA]" />
+        <MsiProperty Name="OE_BROKERUPGRADE_REQUIRED" Value="[OeBrokerUpgradeRequired]" />
+        <MsiProperty Name="OE_BROKERUPGRADE_CONFIRMED" Value="[BROKERUPGRADE_CONFIRMED]" />
+        <MsiProperty Name="REMOVESECRETS" Value="[REMOVESECRETS]" />
+        <MsiProperty Name="OE_DISABLE_GUEST" Value="[OeBrokerOurs]" />
+      </MsiPackage>
+    </Chain>
+  </Bundle>
+</Wix>

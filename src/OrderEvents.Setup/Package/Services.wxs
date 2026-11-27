@@ -1,0 +1,166 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The four Windows services. Each executable is an explicit component (the ServiceInstall must live in
+  the component whose key path is the service exe); the remaining publish output (appsettings.json...)
+  is harvested with the WiX v5 <Files> element. Names: OrderEvents.Contracts.ServiceNames.
+
+  Common settings (ADR 0008):
+    - Account NT SERVICE\<name>: virtual account, no password, least privilege.
+    - Dependency on the RabbitMQ service. No DelayedAutoStart: the core ServiceConfig element (MSI
+      MsiServiceConfig table) is flagged by WiX v5 as error WIX1149 ("not [work] as expected" per the
+      Windows Installer SDK) and util:ServiceConfig has no delayed-start option (ADR 0008).
+    - Failure actions: restart after 1st and 2nd failure (60 s), reset after 1 day.
+    - Event Log source in the Application log, created here so the Serilog EventLog sink never needs
+      admin rights at run time. Message file: the .NET Framework 4 EventLogMessages.dll shipped with
+      Windows (the same generic "%1" message file used by .NET EventLog sources).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <?include ServiceSids.wxi ?>
+  <?define EventMessageFile = "[WindowsFolder]Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll" ?>
+  <!-- logs\<svc> and data\<svc>: SYSTEM and Administrators full, the owning service Modify, nobody else. -->
+
+  <!-- ===================== Publisher API (Core feature) ===================== -->
+  <Fragment>
+    <ComponentGroup Id="PublisherApiComponents">
+      <Component Id="PublisherApiService" Directory="PublisherApiDir" Guid="{7841C14B-CAA9-4A80-BEBE-A7FB2D142BDE}">
+        <File Id="PublisherApiExe" Source="$(var.PublishDir)OrderEvents.PublisherApi\OrderEvents.PublisherApi.exe" KeyPath="yes" />
+        <ServiceInstall Id="PublisherApiSvc" Name="OrderEvents.PublisherApi" DisplayName="OrderEvents Publisher API"
+                        Description="Receives orders over HTTP and publishes OrderEvents to RabbitMQ."
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Vital="yes"
+                        Account="NT SERVICE\OrderEvents.PublisherApi">
+          <ServiceDependency Id="RabbitMQ" />
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="none"
+                              RestartServiceDelayInSeconds="60" ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Id="PublisherApiSvcControl" Name="OrderEvents.PublisherApi" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+        <util:EventSource Name="OrderEvents.PublisherApi" Log="Application" EventMessageFile="$(var.EventMessageFile)" />
+      </Component>
+
+      <Files Directory="PublisherApiDir" Include="$(var.PublishDir)OrderEvents.PublisherApi\**">
+        <Exclude Files="$(var.PublishDir)OrderEvents.PublisherApi\OrderEvents.PublisherApi.exe" />
+        <Exclude Files="$(var.PublishDir)OrderEvents.PublisherApi\*.pdb" />
+        <Exclude Files="$(var.PublishDir)OrderEvents.PublisherApi\appsettings.Development.json" />
+        <!-- IIS hosting artifacts: the API is self-hosted (Kestrel) in a Windows service. -->
+        <Exclude Files="$(var.PublishDir)OrderEvents.PublisherApi\web.config" />
+        <Exclude Files="$(var.PublishDir)OrderEvents.PublisherApi\aspnetcorev2_inprocess.dll" />
+        <Exclude Files="$(var.PublishDir)OrderEvents.PublisherApi\*.staticwebassets.endpoints.json" />
+      </Files>
+
+      <Component Id="PublisherApiLogs" Directory="LOGS_PUBLISHERAPI" Guid="{98940325-8A8C-420A-A5EA-27C973C35E51}">
+        <CreateFolder>
+          <PermissionEx Sddl="O:BAG:SYD:PAI(A;OICI;0x1200a9;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;$(var.SidPublisherApi))" />
+        </CreateFolder>
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <!-- ===================== Billing ===================== -->
+  <Fragment>
+    <ComponentGroup Id="BillingComponents">
+      <Component Id="BillingService" Directory="BillingDir" Guid="{A31A0CBB-922C-42F8-811A-6B20A50B4D1A}">
+        <File Id="BillingExe" Source="$(var.PublishDir)OrderEvents.Consumer.Billing\OrderEvents.Consumer.Billing.exe" KeyPath="yes" />
+        <ServiceInstall Id="BillingSvc" Name="OrderEvents.Billing" DisplayName="OrderEvents Billing"
+                        Description="Consumes OrderEvents from the orderevents.billing queue."
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Vital="yes"
+                        Account="NT SERVICE\OrderEvents.Billing">
+          <ServiceDependency Id="RabbitMQ" />
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="none"
+                              RestartServiceDelayInSeconds="60" ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Id="BillingSvcControl" Name="OrderEvents.Billing" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+        <util:EventSource Name="OrderEvents.Billing" Log="Application" EventMessageFile="$(var.EventMessageFile)" />
+      </Component>
+
+      <Files Directory="BillingDir" Include="$(var.PublishDir)OrderEvents.Consumer.Billing\**">
+        <Exclude Files="$(var.PublishDir)OrderEvents.Consumer.Billing\OrderEvents.Consumer.Billing.exe" />
+        <Exclude Files="$(var.PublishDir)OrderEvents.Consumer.Billing\*.pdb" />
+        <Exclude Files="$(var.PublishDir)OrderEvents.Consumer.Billing\appsettings.Development.json" />
+      </Files>
+
+      <Component Id="BillingLogs" Directory="LOGS_BILLING" Guid="{1203C693-09F5-416E-AFE0-3DC06A300D78}">
+        <CreateFolder>
+          <PermissionEx Sddl="O:BAG:SYD:PAI(A;OICI;0x1200a9;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;$(var.SidBilling))" />
+        </CreateFolder>
+      </Component>
+      <Component Id="BillingData" Directory="DATA_BILLING" Guid="{FFA5EBBA-9C6F-4816-816A-3D07FEB23526}">
+        <CreateFolder>
+          <PermissionEx Sddl="O:BAG:SYD:PAI(A;OICI;0x1200a9;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;$(var.SidBilling))" />
+        </CreateFolder>
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <!-- ===================== Shipping ===================== -->
+  <Fragment>
+    <ComponentGroup Id="ShippingComponents">
+      <Component Id="ShippingService" Directory="ShippingDir" Guid="{B82A84F2-7A49-44CF-BC4E-F5371D6382AF}">
+        <File Id="ShippingExe" Source="$(var.PublishDir)OrderEvents.Consumer.Shipping\OrderEvents.Consumer.Shipping.exe" KeyPath="yes" />
+        <ServiceInstall Id="ShippingSvc" Name="OrderEvents.Shipping" DisplayName="OrderEvents Shipping"
+                        Description="Consumes OrderEvents from the orderevents.shipping queue."
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Vital="yes"
+                        Account="NT SERVICE\OrderEvents.Shipping">
+          <ServiceDependency Id="RabbitMQ" />
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="none"
+                              RestartServiceDelayInSeconds="60" ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Id="ShippingSvcControl" Name="OrderEvents.Shipping" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+        <util:EventSource Name="OrderEvents.Shipping" Log="Application" EventMessageFile="$(var.EventMessageFile)" />
+      </Component>
+
+      <Files Directory="ShippingDir" Include="$(var.PublishDir)OrderEvents.Consumer.Shipping\**">
+        <Exclude Files="$(var.PublishDir)OrderEvents.Consumer.Shipping\OrderEvents.Consumer.Shipping.exe" />
+        <Exclude Files="$(var.PublishDir)OrderEvents.Consumer.Shipping\*.pdb" />
+        <Exclude Files="$(var.PublishDir)OrderEvents.Consumer.Shipping\appsettings.Development.json" />
+      </Files>
+
+      <Component Id="ShippingLogs" Directory="LOGS_SHIPPING" Guid="{C057CAB0-E1E7-414E-A6A2-2EE067B21313}">
+        <CreateFolder>
+          <PermissionEx Sddl="O:BAG:SYD:PAI(A;OICI;0x1200a9;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;$(var.SidShipping))" />
+        </CreateFolder>
+      </Component>
+      <Component Id="ShippingData" Directory="DATA_SHIPPING" Guid="{CCDBBB71-87ED-4856-9927-931D0A5654F8}">
+        <CreateFolder>
+          <PermissionEx Sddl="O:BAG:SYD:PAI(A;OICI;0x1200a9;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;$(var.SidShipping))" />
+        </CreateFolder>
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <!-- ===================== Audit ===================== -->
+  <Fragment>
+    <ComponentGroup Id="AuditComponents">
+      <Component Id="AuditService" Directory="AuditDir" Guid="{3B8AC6B2-6343-4874-AE10-65F42C83D320}">
+        <File Id="AuditExe" Source="$(var.PublishDir)OrderEvents.Consumer.Audit\OrderEvents.Consumer.Audit.exe" KeyPath="yes" />
+        <ServiceInstall Id="AuditSvc" Name="OrderEvents.Audit" DisplayName="OrderEvents Audit"
+                        Description="Consumes OrderEvents from the orderevents.audit queue."
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Vital="yes"
+                        Account="NT SERVICE\OrderEvents.Audit">
+          <ServiceDependency Id="RabbitMQ" />
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="none"
+                              RestartServiceDelayInSeconds="60" ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Id="AuditSvcControl" Name="OrderEvents.Audit" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+        <util:EventSource Name="OrderEvents.Audit" Log="Application" EventMessageFile="$(var.EventMessageFile)" />
+      </Component>
+
+      <Files Directory="AuditDir" Include="$(var.PublishDir)OrderEvents.Consumer.Audit\**">
+        <Exclude Files="$(var.PublishDir)OrderEvents.Consumer.Audit\OrderEvents.Consumer.Audit.exe" />
+        <Exclude Files="$(var.PublishDir)OrderEvents.Consumer.Audit\*.pdb" />
+        <Exclude Files="$(var.PublishDir)OrderEvents.Consumer.Audit\appsettings.Development.json" />
+      </Files>
+
+      <Component Id="AuditLogs" Directory="LOGS_AUDIT" Guid="{F61758EA-7D93-435F-A786-2CD46C066256}">
+        <CreateFolder>
+          <PermissionEx Sddl="O:BAG:SYD:PAI(A;OICI;0x1200a9;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;$(var.SidAudit))" />
+        </CreateFolder>
+      </Component>
+      <Component Id="AuditData" Directory="DATA_AUDIT" Guid="{163C501E-1A39-471E-B865-4B4752E088A2}">
+        <CreateFolder>
+          <PermissionEx Sddl="O:BAG:SYD:PAI(A;OICI;0x1200a9;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;$(var.SidAudit))" />
+        </CreateFolder>
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

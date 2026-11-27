@@ -1,0 +1,199 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  OrderEvents MSI: per-machine, x64. Normally chained by Setup.exe (Bundle), which installs Erlang and
+  RabbitMQ first; it can also be run standalone (msiexec) on a machine that already has the broker.
+  Decisions: docs/adr/0005 (chain, provisioning CA), 0006 (UI), 0008 (services), 0009 (configuration).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="OrderEvents"
+           Manufacturer="OrderEvents PoC"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="{AB2FE03A-836C-4B34-989E-E3C8ADDE93C9}"
+           Scope="perMachine"
+           Language="1033"
+           Compressed="yes">
+
+    <SummaryInformation Description="OrderEvents publisher API and consumer services" />
+
+    <!-- Stable UpgradeCode above: every new build is a major upgrade of the previous one. Services are
+         stopped and removed by the old product, then reinstalled; RabbitMQ keeps the queues (durable,
+         quorum), so events published meanwhile are delivered when the consumers start again. -->
+    <!-- MigrateFeatures="no": feature states come from INSTALLBILLING/INSTALLSHIPPING/INSTALLAUDIT (the
+         bundle pre-fills them from the installed components). With migration on, MigrateFeatureStates
+         (after CostFinalize) would overwrite the ADDLOCAL set below, because Preselected is only set
+         by command-line feature properties, not by a custom action (MS Learn, Preselected). -->
+    <MajorUpgrade MigrateFeatures="no" DowngradeErrorMessage="A newer version of [ProductName] is already installed. Uninstall it first if you really want this older version." />
+
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="ARPCOMMENTS" Value="Uninstall keeps %ProgramData%\OrderEvents. REMOVEDATA=1 deletes config, logs and data; secrets only with REMOVESECRETS=1 too." />
+    <!-- Programs and Features offers Change/Repair only; removal goes through Setup.exe /uninstall or
+         msiexec /x (ARPNOREMOVE only hides the Remove button, it does not block MsiInstallProduct
+         REMOVE=ALL used by Burn). ADR 0006. -->
+    <Property Id="ARPNOREMOVE" Value="1" />
+
+    <!-- ===================== Public properties (remember-property pattern) =====================
+         Order in both sequences: save command line value (before AppSearch) -> AppSearch loads the
+         value remembered at the previous install -> command line value wins if given -> default.
+         REMOVEDATA is deliberately not remembered: it is an uninstall-time decision. -->
+    <Property Id="AMQPPORT" Secure="yes">
+      <RegistrySearch Id="RememberAmqpPort" Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Name="AmqpPort" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="MANAGEMENTPORT" Secure="yes">
+      <RegistrySearch Id="RememberManagementPort" Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Name="ManagementPort" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="HTTPPORT" Secure="yes">
+      <RegistrySearch Id="RememberHttpPort" Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Name="HttpPort" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="OPENFIREWALL" Secure="yes">
+      <RegistrySearch Id="RememberOpenFirewall" Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Name="OpenFirewall" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="RememberInstallFolder" Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Name="InstallFolder" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="REMOVEDATA" Value="0" Secure="yes" />
+    <!-- Broker users stay on the (permanent) broker after uninstall, and the guest user may be gone:
+         deleting orderevents-admin.cred would make every later install fail with exit 5. So the
+         secrets folder is only deleted when REMOVESECRETS=1 is given as well (ADR 0009). -->
+    <Property Id="REMOVESECRETS" Value="0" Secure="yes" />
+
+    <!-- Data root (from the registry) used to build the util:RemoveFolderEx paths below. -->
+    <Property Id="OE_DATAROOT_TO_REMOVE" Secure="yes">
+      <RegistrySearch Id="RememberDataRoot" Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Name="DataRoot" Type="raw" Bitness="always64" />
+    </Property>
+
+    <!-- The services depend on the RabbitMQ Windows service (name verified in rabbitmq-env.bat, see ADR 0007). -->
+    <Property Id="OE_RABBITMQ_SERVICE">
+      <RegistrySearch Id="RabbitMqServiceSearch" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\RabbitMQ" Name="ImagePath" Type="raw" Bitness="always64" />
+    </Property>
+
+    <!-- Passed by Setup.exe only (see Bundle.wxs): blocks the MSI when a broker upgrade is required
+         but was not confirmed in the bundle UI. Empty when the MSI is run standalone. -->
+    <Property Id="OE_BROKERUPGRADE_REQUIRED" Secure="yes" />
+    <Property Id="OE_BROKERUPGRADE_CONFIRMED" Secure="yes" />
+    <!-- 1 only when Setup.exe installed RabbitMQ itself in this run: then provisioning deletes the
+         default guest user (provisioning contract: never on a pre-existing broker). -->
+    <Property Id="OE_DISABLE_GUEST" Secure="yes" />
+
+    <SetProperty Action="OeSaveCmdAmqpPort" Id="OE_CMD_AMQPPORT" Value="[AMQPPORT]" Before="AppSearch" Sequence="first" Condition="AMQPPORT" />
+    <SetProperty Action="OeSaveCmdManagementPort" Id="OE_CMD_MANAGEMENTPORT" Value="[MANAGEMENTPORT]" Before="AppSearch" Sequence="first" Condition="MANAGEMENTPORT" />
+    <SetProperty Action="OeSaveCmdHttpPort" Id="OE_CMD_HTTPPORT" Value="[HTTPPORT]" Before="AppSearch" Sequence="first" Condition="HTTPPORT" />
+    <SetProperty Action="OeSaveCmdInstallFolder" Id="OE_CMD_INSTALLFOLDER" Value="[INSTALLFOLDER]" Before="AppSearch" Sequence="first" Condition="INSTALLFOLDER" />
+    <SetProperty Action="OeSaveCmdOpenFirewall" Id="OE_CMD_OPENFIREWALL" Value="[OPENFIREWALL]" Before="AppSearch" Sequence="first" Condition="OPENFIREWALL" />
+
+    <SetProperty Action="OeRestoreCmdAmqpPort" Id="AMQPPORT" Value="[OE_CMD_AMQPPORT]" After="AppSearch" Sequence="first" Condition="OE_CMD_AMQPPORT" />
+    <SetProperty Action="OeRestoreCmdManagementPort" Id="MANAGEMENTPORT" Value="[OE_CMD_MANAGEMENTPORT]" After="AppSearch" Sequence="first" Condition="OE_CMD_MANAGEMENTPORT" />
+    <SetProperty Action="OeRestoreCmdHttpPort" Id="HTTPPORT" Value="[OE_CMD_HTTPPORT]" After="AppSearch" Sequence="first" Condition="OE_CMD_HTTPPORT" />
+    <SetProperty Action="OeRestoreCmdInstallFolder" Id="INSTALLFOLDER" Value="[OE_CMD_INSTALLFOLDER]" After="AppSearch" Sequence="first" Condition="OE_CMD_INSTALLFOLDER" />
+    <SetProperty Action="OeRestoreCmdOpenFirewall" Id="OPENFIREWALL" Value="[OE_CMD_OPENFIREWALL]" After="AppSearch" Sequence="first" Condition="OE_CMD_OPENFIREWALL" />
+
+    <SetProperty Action="OeDefaultAmqpPort" Id="AMQPPORT" Value="5672" After="OeRestoreCmdAmqpPort" Sequence="first" Condition="NOT AMQPPORT" />
+    <SetProperty Action="OeDefaultManagementPort" Id="MANAGEMENTPORT" Value="15672" After="OeRestoreCmdManagementPort" Sequence="first" Condition="NOT MANAGEMENTPORT" />
+    <SetProperty Action="OeDefaultHttpPort" Id="HTTPPORT" Value="5080" After="OeRestoreCmdHttpPort" Sequence="first" Condition="NOT HTTPPORT" />
+    <SetProperty Action="OeDefaultOpenFirewall" Id="OPENFIREWALL" Value="0" After="OeRestoreCmdOpenFirewall" Sequence="first" Condition="NOT OPENFIREWALL" />
+
+    <!-- [PublisherApi] ListenAnyAddress in installer.ini: true only together with the firewall rule;
+         written on every install/repair/upgrade, so a later OPENFIREWALL=0 writes false again. -->
+    <SetProperty Action="OeListenLocal" Id="OE_LISTEN_ANY" Value="false" After="OeDefaultOpenFirewall" Sequence="first" Condition="OPENFIREWALL &lt;&gt; 1" />
+    <SetProperty Action="OeListenAny" Id="OE_LISTEN_ANY" Value="true" After="OeListenLocal" Sequence="first" Condition="OPENFIREWALL = 1" />
+
+    <!-- Subfolders deleted by util:RemoveFolderEx on uninstall (Core.wxs). broker-backup is never
+         deleted: it belongs to the broker, which stays installed. -->
+    <SetProperty Action="OeRemoveConfigPath" Id="OE_REMOVE_CONFIG" Value="[OE_DATAROOT_TO_REMOVE]config\" After="AppSearch" Sequence="execute" Condition="OE_DATAROOT_TO_REMOVE" />
+    <SetProperty Action="OeRemoveLogsPath" Id="OE_REMOVE_LOGS" Value="[OE_DATAROOT_TO_REMOVE]logs\" After="OeRemoveConfigPath" Sequence="execute" Condition="OE_DATAROOT_TO_REMOVE" />
+    <SetProperty Action="OeRemoveDataPath" Id="OE_REMOVE_DATA" Value="[OE_DATAROOT_TO_REMOVE]data\" After="OeRemoveLogsPath" Sequence="execute" Condition="OE_DATAROOT_TO_REMOVE" />
+    <SetProperty Action="OeRemoveSecretsPath" Id="OE_REMOVE_SECRETS" Value="[OE_DATAROOT_TO_REMOVE]secrets\" After="OeRemoveDataPath" Sequence="execute" Condition="OE_DATAROOT_TO_REMOVE" />
+
+    <!-- ===================== Launch conditions (standalone msiexec use) =====================
+         Windows Installer compares a property as an integer only when its value is an integer, so a
+         non-numeric value fails the range test. Uninstall is never blocked. -->
+    <Launch Condition="REMOVE~=&quot;ALL&quot; OR (AMQPPORT &gt;= 1 AND AMQPPORT &lt;= 65535)"
+            Message="AMQPPORT must be a number between 1 and 65535 (current value: [AMQPPORT]). It is the RabbitMQ broker port used by all OrderEvents services." />
+    <Launch Condition="REMOVE~=&quot;ALL&quot; OR (MANAGEMENTPORT &gt;= 1 AND MANAGEMENTPORT &lt;= 65535)"
+            Message="MANAGEMENTPORT must be a number between 1 and 65535 (current value: [MANAGEMENTPORT]). It is the RabbitMQ management (HTTP API) port." />
+    <Launch Condition="REMOVE~=&quot;ALL&quot; OR (HTTPPORT &gt;= 1 AND HTTPPORT &lt;= 65535)"
+            Message="HTTPPORT must be a number between 1 and 65535 (current value: [HTTPPORT]). It is the port of the OrderEvents Publisher API." />
+    <Launch Condition="REMOVE~=&quot;ALL&quot; OR (AMQPPORT &lt;&gt; MANAGEMENTPORT AND AMQPPORT &lt;&gt; HTTPPORT AND MANAGEMENTPORT &lt;&gt; HTTPPORT)"
+            Message="AMQPPORT, MANAGEMENTPORT and HTTPPORT must be three different ports." />
+    <Launch Condition="REMOVE~=&quot;ALL&quot; OR OPENFIREWALL = 0 OR OPENFIREWALL = 1"
+            Message="OPENFIREWALL must be 0 or 1." />
+    <Launch Condition="REMOVE~=&quot;ALL&quot; OR OE_RABBITMQ_SERVICE"
+            Message="The RabbitMQ Windows service ('RabbitMQ') was not found. Install OrderEvents with Setup.exe, which installs Erlang and RabbitMQ first, or install RabbitMQ before running this MSI." />
+    <Launch Condition="REMOVE~=&quot;ALL&quot; OR Installed OR OE_BROKERUPGRADE_REQUIRED &lt;&gt; &quot;1&quot; OR OE_BROKERUPGRADE_CONFIRMED = &quot;1&quot;"
+            Message="Erlang/RabbitMQ must be upgraded first and the upgrade was not confirmed. Nothing was changed. Run Setup.exe again and tick the upgrade confirmation (or pass BROKERUPGRADE_CONFIRMED=1)." />
+
+    <!-- ===================== Features ===================== -->
+    <Feature Id="Core" Title="OrderEvents core" Description="Publisher API service and provisioning tool (required)."
+             Level="1" AllowAbsent="no" AllowAdvertise="no" Display="expand" ConfigurableDirectory="INSTALLFOLDER">
+      <ComponentGroupRef Id="CoreComponents" />
+      <ComponentGroupRef Id="PublisherApiComponents" />
+
+      <Feature Id="Billing" Title="Billing consumer" Description="Windows service OrderEvents.Billing and its queue." Level="1" AllowAdvertise="no">
+        <ComponentGroupRef Id="BillingComponents" />
+      </Feature>
+      <Feature Id="Shipping" Title="Shipping consumer" Description="Windows service OrderEvents.Shipping and its queue." Level="1" AllowAdvertise="no">
+        <ComponentGroupRef Id="ShippingComponents" />
+      </Feature>
+      <Feature Id="Audit" Title="Audit consumer" Description="Windows service OrderEvents.Audit and its queue." Level="1" AllowAdvertise="no">
+        <ComponentGroupRef Id="AuditComponents" />
+      </Feature>
+    </Feature>
+
+    <!-- ===================== Consumer selection =====================
+         INSTALLBILLING/INSTALLSHIPPING/INSTALLAUDIT (1/0) are translated into ADDLOCAL/REMOVE on a
+         first install or a major upgrade, unless feature states were already chosen (Preselected is
+         set by ADDLOCAL/REMOVE on the command line and by the FeatureTree UI). Setup.exe always passes
+         the three properties; Burn cannot build a conditional ADDLOCAL string at plan time without a
+         custom BA (ADR 0006). Later changes: ARP "Change" or msiexec ADDLOCAL/REMOVE (ADR 0005). -->
+    <Property Id="INSTALLBILLING" Value="1" Secure="yes" />
+    <Property Id="INSTALLSHIPPING" Value="1" Secure="yes" />
+    <Property Id="INSTALLAUDIT" Value="1" Secure="yes" />
+
+    <SetProperty Action="OeSelectCore" Id="ADDLOCAL" Value="Core" Before="CostFinalize" Sequence="execute"
+                 Condition="NOT Installed AND NOT Preselected" />
+    <SetProperty Action="OeSelectBilling" Id="ADDLOCAL" Value="[ADDLOCAL],Billing" After="OeSelectCore" Sequence="execute"
+                 Condition="NOT Installed AND NOT Preselected AND INSTALLBILLING = 1" />
+    <SetProperty Action="OeSelectShipping" Id="ADDLOCAL" Value="[ADDLOCAL],Shipping" After="OeSelectBilling" Sequence="execute"
+                 Condition="NOT Installed AND NOT Preselected AND INSTALLSHIPPING = 1" />
+    <SetProperty Action="OeSelectAudit" Id="ADDLOCAL" Value="[ADDLOCAL],Audit" After="OeSelectShipping" Sequence="execute"
+                 Condition="NOT Installed AND NOT Preselected AND INSTALLAUDIT = 1" />
+
+    <!-- ===================== Broker provisioning (deferred, elevated) =====================
+         Consumers to keep = features being installed (&F=3) or already installed and not being removed
+         (!F=3 and &F<>2). Computed after CostFinalize, when feature action states are known. -->
+    <SetProperty Action="OeConsumerBilling" Id="OE_C_BILLING" Value="billing" After="CostFinalize" Sequence="execute"
+                 Condition="(&amp;Billing = 3) OR ((!Billing = 3) AND (&amp;Billing &lt;&gt; 2))" />
+    <SetProperty Action="OeConsumerShipping" Id="OE_C_SHIPPING" Value="shipping" After="OeConsumerBilling" Sequence="execute"
+                 Condition="(&amp;Shipping = 3) OR ((!Shipping = 3) AND (&amp;Shipping &lt;&gt; 2))" />
+    <SetProperty Action="OeConsumerAudit" Id="OE_C_AUDIT" Value="audit" After="OeConsumerShipping" Sequence="execute"
+                 Condition="(&amp;Audit = 3) OR ((!Audit = 3) AND (&amp;Audit &lt;&gt; 2))" />
+
+    <SetProperty Action="OeGuestArgument" Id="OE_GUEST_ARG" Value="--disable-guest" After="OeConsumerAudit" Sequence="execute"
+                 Condition="OE_DISABLE_GUEST = 1" />
+
+    <!-- CustomActionData of the deferred CA = full command line (WixQuietExec64 contract). Separators
+         left by empty entries (",shipping,") are accepted by the provisioning parser (ConsumerList). -->
+    <SetProperty Id="OeProvision" Before="OeProvision" Sequence="execute"
+                 Value="&quot;[#ProvisioningExe]&quot; provision --amqp-port [AMQPPORT] --management-port [MANAGEMENTPORT] --consumers &quot;[OE_C_BILLING],[OE_C_SHIPPING],[OE_C_AUDIT]&quot; --remove-unselected --accounts service [OE_GUEST_ARG]"
+                 Condition="NOT REMOVE~=&quot;ALL&quot;" />
+
+    <!-- After InstallServices: the NT SERVICE\<name> accounts exist (needed for the per-file ACLs on
+         secrets\*.cred); before StartServices: services start with their credentials in place.
+         Return="check": a provisioning failure rolls the whole MSI back. No rollback CA (ADR 0005). -->
+    <CustomAction Id="OeProvision" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64"
+                  Execute="deferred" Impersonate="no" Return="check" />
+
+    <InstallExecuteSequence>
+      <Custom Action="OeProvision" After="InstallServices" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
+
+    <!-- ===================== UI =====================
+         Setup.exe runs the MSI without its UI. The FeatureTree UI is for standalone use and for
+         "Change" from Programs and Features (add/remove consumers later). -->
+    <ui:WixUI Id="WixUI_FeatureTree" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+  </Package>
+</Wix>

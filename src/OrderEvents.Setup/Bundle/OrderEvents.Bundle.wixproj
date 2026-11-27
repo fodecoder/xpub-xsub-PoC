@@ -1,0 +1,33 @@
+﻿<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!--
+    Setup.exe (Burn bundle): preflight -> broker pre-upgrade -> Erlang -> RabbitMQ -> broker configure
+    -> OrderEvents MSI. Not part of OrderEvents.sln: it embeds the installers downloaded into
+    prerequisites\ by tools/Get-Prerequisites.ps1. Build with tools/Build-Installer.ps1.
+  -->
+  <PropertyGroup>
+    <OutputType>Bundle</OutputType>
+    <OutputName>OrderEvents.Setup</OutputName>
+    <PublishDir>$(ArtifactsDir)publish\</PublishDir>
+    <!-- Upper bound for the installed Erlang: below the next major (Versions.props gives the last supported major). -->
+    <ErlangMaxExclusive>$([MSBuild]::Add($(RabbitMqMaxErlangMajor), 1)).0</ErlangMaxExclusive>
+    <DefineConstants>$(DefineConstants);ProductVersion=$(OrderEventsVersion);PublishDir=$(PublishDir);PrerequisitesDir=$(PrerequisitesDir);ErlangVersion=$(ErlangVersion);ErlangInstallerFile=$(ErlangInstallerFile);ErlangInstallerUrl=$(ErlangInstallerUrl);RabbitMqVersion=$(RabbitMqVersion);RabbitMqInstallerFile=$(RabbitMqInstallerFile);RabbitMqInstallerUrl=$(RabbitMqInstallerUrl);RabbitMqMinErlangVersion=$(RabbitMqMinErlangVersion);ErlangMaxExclusive=$(ErlangMaxExclusive);RabbitMqMaxErlangMajor=$(RabbitMqMaxErlangMajor);RabbitMqMinUpgradableFrom=$(RabbitMqMinUpgradableFrom)</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Bal.wixext" />
+    <PackageReference Include="WixToolset.Util.wixext" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Package\OrderEvents.Package.wixproj" />
+    <ProjectReference Include="..\BrokerMarker\OrderEvents.BrokerMarker.wixproj" />
+  </ItemGroup>
+
+  <!-- Fail early with a useful message instead of a WiX "file not found". -->
+  <Target Name="CheckPrerequisites" BeforeTargets="Build;CoreCompile">
+    <Error Condition="!Exists('$(PrerequisitesDir)$(ErlangInstallerFile)') or !Exists('$(PrerequisitesDir)$(RabbitMqInstallerFile)')"
+           Text="Prerequisite installers not found in $(PrerequisitesDir). Run tools/Get-Prerequisites.ps1 first." />
+    <Error Condition="!Exists('$(PublishDir)OrderEvents.Provisioning\OrderEvents.Provisioning.exe')"
+           Text="$(PublishDir)OrderEvents.Provisioning\OrderEvents.Provisioning.exe not found. Run tools/Build-Installer.ps1." />
+  </Target>
+</Project>

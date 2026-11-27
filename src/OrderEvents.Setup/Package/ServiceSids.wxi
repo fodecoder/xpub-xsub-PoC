@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Per-service SIDs (S-1-5-80-<SHA-1 of the upper-case service name>). They are deterministic, so the
+  folder ACLs (MsiLockPermissionsEx SDDL) can name the virtual accounts before the services exist.
+  Source of truth: `sc.exe showsid <name>`; tools/Build-Installer.ps1 recomputes them on every build
+  and fails if this file is out of date (e.g. after a service rename in OrderEvents.Contracts).
+-->
+<Include>
+  <?define SidPublisherApi = "S-1-5-80-1884027178-1760106468-3497932265-1239225807-4010482458" ?>
+  <?define SidBilling = "S-1-5-80-308418023-1049572778-3460352123-2693370838-1056413898" ?>
+  <?define SidShipping = "S-1-5-80-3782560228-762247476-3682711221-765099595-1777877087" ?>
+  <?define SidAudit = "S-1-5-80-554705414-1173391531-4131896778-2866629552-3776159884" ?>
+</Include>

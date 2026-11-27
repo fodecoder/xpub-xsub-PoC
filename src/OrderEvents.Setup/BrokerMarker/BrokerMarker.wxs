@@ -1,0 +1,36 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Burn has no built-in way to write a registry value, and Persisted bundle variables are lost when the
+  first installation fails (the bundle is then not registered). This permanent MSI, installed before the
+  bundle's rollback boundary, is never rolled back or uninstalled by Setup.exe, so the marker survives a
+  failed OrderEvents MSI and is detected by Bundle.wxs (RegistrySearch BrokerInstalledByBundle).
+  Consumers of the marker: provisioning (disable-guest option) and broker-configure (ADR 0005, 0007).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="OrderEvents broker marker"
+           Manufacturer="OrderEvents PoC"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="{009D4148-646A-4012-B3BC-F70DD9320550}"
+           Scope="perMachine"
+           Language="1033"
+           Compressed="yes">
+    <SummaryInformation Description="Records that OrderEvents Setup installed RabbitMQ on this computer" />
+    <MajorUpgrade DowngradeErrorMessage="A newer OrderEvents broker marker is already installed." />
+    <!-- No files: an explicit Media row keeps ICE71 happy (MediaTemplate emits none without files). -->
+    <Media Id="1" />
+    <Property Id="ARPSYSTEMCOMPONENT" Value="1" />
+
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="MarkerRoot" Name="OrderEvents" />
+    </StandardDirectory>
+
+    <Feature Id="Marker" Level="1" AllowAbsent="no">
+      <Component Id="BrokerInstalledByBundle" Directory="MarkerRoot" Guid="{FDB43EF7-4F83-4121-BABB-D326F01EFC45}">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Name="BrokerInstalledByBundle"
+                       Value="1" Type="integer" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Name="BrokerInstalledByBundleVersion"
+                       Value="[ProductVersion]" Type="string" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

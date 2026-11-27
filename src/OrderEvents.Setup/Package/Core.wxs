@@ -1,0 +1,148 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Directory layout, machine data folders with ACLs, installer.ini, remembered properties,
+  provisioning tool and the optional firewall rule. Layout contract: OrderEvents.Contracts.Deployment
+  and docs/PLAN.md section 3.2.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:fire="http://wixtoolset.org/schemas/v4/wxs/firewall"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <?include ServiceSids.wxi ?>
+
+  <!--
+    SDDL notes (MsiLockPermissionsEx, applied by CreateFolders):
+      P = protected DACL (no inheritance from %ProgramData%, whose default ACL lets BUILTIN\Users
+          create files in subfolders: a non-admin could otherwise plant config\override.json).
+      FA = full access; 0x1301bf = Modify; 0x1200a9 = Read & execute.
+    O:BA = owner Administrators: a folder pre-created by a non-admin (squatting) would otherwise keep
+          that user as owner, with implicit READ_CONTROL/WRITE_DAC. The owner in the SDDL is shown in the
+          MS Learn FormattedSDDLText examples; that Windows Installer applies it to an existing folder is
+          NOT VERIFIED. OW = OWNER RIGHTS (S-1-3-4): limits whoever owns the folder to read & execute,
+          removing the implicit WRITE_DAC. Defence in depth only: preflight refuses a data root owned by
+          anyone but SYSTEM/Administrators/TrustedInstaller (ADR 0008).
+    Per-file ACLs on secrets\*.cred are set by the provisioning tool (CredentialStore).
+    util:PermissionEx is not used: it merges ACEs into the inherited DACL and cannot protect it.
+  -->
+  <?define SddlRoot = "O:BAG:SYD:PAI(A;OICI;0x1200a9;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;$(var.SidPublisherApi))(A;OICI;0x1200a9;;;$(var.SidBilling))(A;OICI;0x1200a9;;;$(var.SidShipping))(A;OICI;0x1200a9;;;$(var.SidAudit))" ?>
+  <?define SddlAdminsOnly = "O:BAG:SYD:PAI(A;OICI;0x1200a9;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)" ?>
+
+  <Fragment>
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="OrderEvents">
+        <Directory Id="PublisherApiDir" Name="PublisherApi" />
+        <Directory Id="BillingDir" Name="Billing" />
+        <Directory Id="ShippingDir" Name="Shipping" />
+        <Directory Id="AuditDir" Name="Audit" />
+        <Directory Id="ProvisioningDir" Name="Provisioning" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DATAROOT" Name="OrderEvents">
+        <Directory Id="CONFIGDIR" Name="config" />
+        <Directory Id="SECRETSDIR" Name="secrets" />
+        <Directory Id="LOGSDIR" Name="logs">
+          <Directory Id="LOGS_PUBLISHERAPI" Name="OrderEvents.PublisherApi" />
+          <Directory Id="LOGS_BILLING" Name="OrderEvents.Billing" />
+          <Directory Id="LOGS_SHIPPING" Name="OrderEvents.Shipping" />
+          <Directory Id="LOGS_AUDIT" Name="OrderEvents.Audit" />
+          <Directory Id="LOGS_PROVISIONING" Name="OrderEvents.Provisioning" />
+        </Directory>
+        <Directory Id="DATADIR" Name="data">
+          <Directory Id="DATA_BILLING" Name="OrderEvents.Billing" />
+          <Directory Id="DATA_SHIPPING" Name="OrderEvents.Shipping" />
+          <Directory Id="DATA_AUDIT" Name="OrderEvents.Audit" />
+        </Directory>
+        <Directory Id="BROKERBACKUPDIR" Name="broker-backup" />
+      </Directory>
+    </StandardDirectory>
+  </Fragment>
+
+  <Fragment>
+    <ComponentGroup Id="CoreComponents">
+      <!-- Data root. Folders are created empty by CreateFolders and only removed by Windows Installer
+           when empty, so config, logs, data and secrets survive uninstall unless REMOVEDATA=1. -->
+      <Component Id="DataRoot" Directory="DATAROOT" Guid="{FC975FB7-0F40-4C56-A835-6BE9E333C593}">
+        <CreateFolder>
+          <PermissionEx Sddl="$(var.SddlRoot)" />
+        </CreateFolder>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Name="DataRoot" Value="[DATAROOT]" Type="string" KeyPath="yes" />
+        <!-- Run before costing, on uninstall only (not when a major upgrade removes the old product).
+             REMOVEDATA=1: config, logs, data. Secrets need REMOVESECRETS=1 too (ADR 0009).
+             broker-backup is never removed. Empty folders created here are removed by Windows Installer. -->
+        <util:RemoveFolderEx Id="RemoveConfigData" On="uninstall" Property="OE_REMOVE_CONFIG"
+                             Condition="REMOVEDATA = 1 AND NOT UPGRADINGPRODUCTCODE" />
+        <util:RemoveFolderEx Id="RemoveLogsData" On="uninstall" Property="OE_REMOVE_LOGS"
+                             Condition="REMOVEDATA = 1 AND NOT UPGRADINGPRODUCTCODE" />
+        <util:RemoveFolderEx Id="RemoveServiceData" On="uninstall" Property="OE_REMOVE_DATA"
+                             Condition="REMOVEDATA = 1 AND NOT UPGRADINGPRODUCTCODE" />
+        <util:RemoveFolderEx Id="RemoveSecretsData" On="uninstall" Property="OE_REMOVE_SECRETS"
+                             Condition="REMOVEDATA = 1 AND REMOVESECRETS = 1 AND NOT UPGRADINGPRODUCTCODE" />
+      </Component>
+
+      <Component Id="ConfigFolder" Directory="CONFIGDIR" Guid="{25FCDE82-D77B-4E41-AA44-DA26F05C6830}">
+        <CreateFolder />
+        <!-- installer.ini: rewritten on every install/upgrade. override.json is never written. -->
+        <IniFile Id="IniRabbitHost" Action="addLine" Directory="CONFIGDIR" Name="installer.ini" Section="RabbitMq" Key="Host" Value="localhost" />
+        <IniFile Id="IniRabbitAmqpPort" Action="addLine" Directory="CONFIGDIR" Name="installer.ini" Section="RabbitMq" Key="AmqpPort" Value="[AMQPPORT]" />
+        <IniFile Id="IniRabbitManagementPort" Action="addLine" Directory="CONFIGDIR" Name="installer.ini" Section="RabbitMq" Key="ManagementPort" Value="[MANAGEMENTPORT]" />
+        <IniFile Id="IniRabbitVirtualHost" Action="addLine" Directory="CONFIGDIR" Name="installer.ini" Section="RabbitMq" Key="VirtualHost" Value="orderevents" />
+        <IniFile Id="IniPublisherHttpPort" Action="addLine" Directory="CONFIGDIR" Name="installer.ini" Section="PublisherApi" Key="HttpPort" Value="[HTTPPORT]" />
+        <!-- true only with OPENFIREWALL=1 (Package.wxs): otherwise the API listens on localhost only. -->
+        <IniFile Id="IniPublisherListenAny" Action="addLine" Directory="CONFIGDIR" Name="installer.ini" Section="PublisherApi" Key="ListenAnyAddress" Value="[OE_LISTEN_ANY]" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Name="ConfigDirectory" Value="[CONFIGDIR]" Type="string" KeyPath="yes" />
+      </Component>
+
+      <Component Id="SecretsFolder" Directory="SECRETSDIR" Guid="{42DEEF7B-23BB-4FD2-A177-F52A56772EFC}">
+        <CreateFolder>
+          <PermissionEx Sddl="$(var.SddlAdminsOnly)" />
+        </CreateFolder>
+      </Component>
+
+      <!-- Backups taken by broker-pre-upgrade contain the whole broker database (messages, users,
+           password hashes): administrators and SYSTEM only, never readable by Users. -->
+      <Component Id="BrokerBackupFolder" Directory="BROKERBACKUPDIR" Guid="{B3C07297-1A6C-4CE9-85B6-A491DC321092}">
+        <CreateFolder>
+          <PermissionEx Sddl="$(var.SddlAdminsOnly)" />
+        </CreateFolder>
+      </Component>
+
+      <Component Id="ProvisioningLogs" Directory="LOGS_PROVISIONING" Guid="{D6327F63-8064-4484-90F5-AFEE4931E8FA}">
+        <CreateFolder>
+          <PermissionEx Sddl="$(var.SddlAdminsOnly)" />
+        </CreateFolder>
+      </Component>
+
+      <!-- Remembered public properties (read back by the RegistrySearch elements in Package.wxs and by
+           the bundle to pre-fill its UI on upgrade). -->
+      <Component Id="RememberedProperties" Directory="INSTALLFOLDER" Guid="{5D615A62-B199-40E7-96AD-A03C51B658FE}">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\OrderEvents\Installer">
+          <RegistryValue Name="AmqpPort" Value="[AMQPPORT]" Type="string" KeyPath="yes" />
+          <RegistryValue Name="ManagementPort" Value="[MANAGEMENTPORT]" Type="string" />
+          <RegistryValue Name="HttpPort" Value="[HTTPPORT]" Type="string" />
+          <RegistryValue Name="OpenFirewall" Value="[OPENFIREWALL]" Type="string" />
+          <RegistryValue Name="InstallFolder" Value="[INSTALLFOLDER]" Type="string" />
+          <RegistryValue Name="ProductCode" Value="[ProductCode]" Type="string" />
+          <RegistryValue Name="ProductVersion" Value="[ProductVersion]" Type="string" />
+        </RegistryKey>
+      </Component>
+
+      <Component Id="ProvisioningTool" Directory="ProvisioningDir" Guid="{5D718292-90C2-4133-8080-F6257421B78C}">
+        <File Id="ProvisioningExe" Source="$(var.PublishDir)OrderEvents.Provisioning\OrderEvents.Provisioning.exe" KeyPath="yes" />
+      </Component>
+
+      <!-- Inbound rule for the Publisher API only, only when OPENFIREWALL=1 (default 0): TCP HTTPPORT,
+           remote addresses in the local subnet, and only for the Publisher API executable. The API has
+           no authentication (PoC). Transitive: re-evaluated on repair/reinstall (ADR 0008). -->
+      <Component Id="PublisherApiFirewall" Directory="PublisherApiDir" Guid="{C73FF0A9-FAE5-46AB-BEBF-79E86B3EE80B}"
+                 Condition="OPENFIREWALL = 1" Transitive="yes">
+        <fire:FirewallException Id="PublisherApiHttpRule" Name="OrderEvents Publisher API (HTTP)"
+                                Description="Inbound HTTP to the OrderEvents Publisher API, local subnet only."
+                                Port="[HTTPPORT]" Protocol="tcp" Scope="localSubnet" Profile="all"
+                                Program="[#PublisherApiExe]" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\OrderEvents\Installer" Name="FirewallRuleInstalled" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>
