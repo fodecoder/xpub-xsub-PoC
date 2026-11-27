@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <RootNamespace>OrderEvents.Consumer.Shipping</RootNamespace>
+    <AssemblyName>OrderEvents.Consumer.Shipping</AssemblyName>
+    <!-- Runs only as a Windows x64 service (or console for the demo). -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Self-contained only when publishing: a self-contained exe cannot be referenced by the
+         (framework-dependent) test project (NETSDK1151). -->
+    <PublishSelfContained>true</PublishSelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- e_sqlite3.dll is native: without this it would sit next to the exe instead of inside it. -->
+    <!-- Services ship e_sqlite3.dll next to the exe: no extraction into the virtual account temp folder at startup. -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <!-- No culture-sensitive behaviour is needed; smaller single file and no ICU dependency. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- CA1873 is the sibling of CA1848, disabled repo-wide: low log volume, cheap arguments. -->
+    <NoWarn>$(NoWarn);CA1873</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OrderEvents.Consumer.Shipping.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OrderEvents.Contracts\OrderEvents.Contracts.csproj" />
+    <ProjectReference Include="..\OrderEvents.Messaging\OrderEvents.Messaging.csproj" />
+  </ItemGroup>
+
+</Project>
