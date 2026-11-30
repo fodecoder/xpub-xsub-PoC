@@ -1,0 +1,31 @@
+info:
+  name: Cancel Order
+  type: http
+  seq: 3
+http:
+  method: POST
+  url: "{{baseUrl}}/orders/{{orderId}}/cancel"
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "reason": "Customer request"
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("orderId")) {
+          throw new Error("Run Create Order successfully before Cancel Order.");
+        }
+    - type: tests
+      code: |-
+        test("Accepts the cancellation for the created order", () => {
+          expect(res.status).to.equal(202);
+          expect(res.body.orderId).to.equal(bru.getVar("orderId"));
+          expect(res.body.messageId).to.be.a("string").and.not.empty;
+        });
+docs: Publishes OrderCancelled using the ID returned by Create Order in the current session.

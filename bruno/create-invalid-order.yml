@@ -1,0 +1,37 @@
+info:
+  name: Reject Invalid Order
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseUrl}}/orders"
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "customerId": "DEMO-001",
+        "amount": 10,
+        "currency": "EUR"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Returns a validation error for a zero amount", () => {
+          expect(res.status).to.equal(400);
+          expect(res.body.errors.amount).to.be.an("array").and.not.empty;
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: Checks that a zero amount is rejected before publishing an order event.

@@ -3,7 +3,7 @@
     Downloads the Erlang/OTP and RabbitMQ Windows installers bundled by the OrderEvents Setup.exe.
 
 .DESCRIPTION
-    Reads Versions.props (single source of truth, owned by the lead) as XML, downloads each
+    Reads Versions.props (single source of truth) as XML, downloads each
     installer from its official GitHub release URL into prerequisites/ (gitignored), and verifies
     the exact size and SHA256 declared in Versions.props. A file that already matches is not
     downloaded again (idempotent). A mismatching file is deleted and the script fails.

@@ -1,0 +1,13 @@
+opencollection: "1.0.0"
+info:
+  name: OrderEvents PoC
+request:
+  variables:
+    - name: baseUrl
+      value: http://localhost:5080
+docs:
+  type: text/markdown
+  content: |-
+    Start the demo RabbitMQ broker and the Publisher API before running this collection.
+    Run the requests in sequence. Create Order saves the returned order ID for Cancel Order.
+    The successful create and cancel requests publish events to RabbitMQ.
