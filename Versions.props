@@ -3,7 +3,7 @@
     Single source of truth for product and third-party prerequisite versions.
     Consumed by: MSBuild (all projects via Directory.Build.props), the WiX bundle
     (preprocessor variables) and tools/Get-Prerequisites.ps1 (parsed as XML).
-    How to update: see README "Aggiornare le versioni" and docs/adr/0007-*.md.
+    How to update: see README "Erlang and RabbitMQ versions: Versions.props" and docs/adr/0007-*.md.
 
     Verified on 2026-11-26 against:
       - https://github.com/rabbitmq/rabbitmq-server/releases/tag/v4.4.1 (published 2026-11-16)

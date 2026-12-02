@@ -6,8 +6,8 @@
 > The installer has been built but **never run** in this environment (no administrator rights):
 > [chapter 5](#5-installation) describes the behaviour as designed and written in the WiX code.
 >
-> **About links into `docs/`.** The `docs/` folder (ADRs, support runbook, installer test matrix, plan,
-> commit proposals) is **local-only, not in the repository** (see [chapter 10](#10-repository-structure-and-conventions)).
+> **About links into `docs/`.** The `docs/` folder (ADRs, support runbook, installer test matrix, design
+> notes) is **local-only, not in the repository** (see [chapter 10](#10-repository-structure-and-conventions)).
 > The ADRs are summarised in [chapter 11](#11-architecture-decisions-summary) and the essential
 > support information is in [chapter 12](#12-support-essentials).
 
@@ -751,8 +751,8 @@ Remember: the new consumer receives only the events published **after** its queu
 ### What is versioned and what is local-only
 - **Versioned** (what a fresh clone contains): the code (`src/`, `tests/`, solution and props files),
   `tools/` and this README.
-- **Local-only**: `docs/` contains ADRs, the support runbook, the installer test matrix, the plan and
-  commit proposals. The directory is excluded via `.git/info/exclude`. Links to `docs/` require a local copy.
+- **Local-only**: `docs/` contains ADRs, the support runbook, the installer test matrix and design
+  notes. The directory is excluded via `.git/info/exclude`. Links to `docs/` require a local copy.
 
 | Path | Content |
 |---|---|
@@ -765,7 +765,6 @@ Remember: the new consumer receives only the events published **after** its queu
 | `tools/Start-DemoBroker.ps1`, `tools/Invoke-Demo.ps1` | demo |
 | `docs/` (local-only), `README.md` | documentation |
 | `docs/adr/` (local-only) | architecture decisions |
-| `docs/PLAN.md`, `docs/COMMIT_PROPOSALS.md` (local-only) | plan and commit proposals |
 
 ### Conventions
 - Everything in **English**: code, names, comments, logs, README, ADRs and runbook.
@@ -774,8 +773,7 @@ Remember: the new consumer receives only the events published **after** its queu
   `"Processed {EventType} {MessageId} for order {OrderId} at attempt {Attempt}"`.
   Recurring properties: `Service`, `MessageId`, `CorrelationId`, `Queue`, `DeliveryTag`, `RetryCount`.
 - RabbitMQ.Client 7.x (async API).
-- Use **Conventional Commits** format in English. Proposals are kept in the local
-  [docs/COMMIT_PROPOSALS.md](docs/COMMIT_PROPOSALS.md).
+- Use **Conventional Commits** format in English.
 
 ### Architecture decisions
 ADR index: [docs/adr/README.md](docs/adr/README.md) (local-only, not in the repository). Summary in
